@@ -1,6 +1,6 @@
 /*
 @cgw-permissions v1
-default: unsafe
+default: proactive
 methods:
   Скрипт: read-only
   Health: read-only
@@ -11,11 +11,6 @@ methods:
   Describe: read-only
   Get: read-only
   NewId: read-only
-  Cancel: unsafe
-  Start: unsafe
-  StartFile: unsafe
-  RequestFile: unsafe
-  RequestBase64: unsafe
 */
 
 метод Скрипт(): Соответствие<Строка, Объект?>
