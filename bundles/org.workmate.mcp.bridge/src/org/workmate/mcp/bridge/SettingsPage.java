@@ -47,30 +47,48 @@ public final class SettingsPage extends PreferencePage implements IWorkbenchPref
         Composite panel = new Composite(tabs, SWT.NONE);
         TabItem serverTab=new TabItem(tabs,SWT.NONE);
         serverTab.setText("Серверы MCP"); serverTab.setControl(panel);
-        panel.setLayout(new GridLayout(2, false));
-        new Label(panel, SWT.NONE).setText("Проект EDT");
-        project = new Combo(panel, SWT.DROP_DOWN | SWT.READ_ONLY);
+        panel.setLayout(new GridLayout(3, false));
+        options=new WorkspaceOptions(tabs,workspace,this::setErrorMessage);
+        project = options.project;
         project.add("Без проекта");
+        int defaultProject = 0;
         for (IProject item : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
             if (item.isAccessible() && item.getLocation() != null) {
                 projects.add(item.getLocation().toFile().toPath());
                 project.add(item.getName());
+                if (defaultProject == 0 && item.getFile("src/Configuration/Configuration.mdo").exists()) {
+                    defaultProject = projects.size();
+                }
             }
         }
-        project.select(0);
+        project.select(defaultProject);
         new Label(panel, SWT.NONE).setText("Отдельный файл (configPath)");
         configPath = new Text(panel, SWT.BORDER);
         configPath.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        configPath.setMessage("Выберите файл или введите путь");
         configPath.setText(preferences.get("configPath", ""));
+        Button browse = new Button(panel, SWT.PUSH);
+        browse.setText("Обзор…");
+        browse.addListener(SWT.Selection, event -> {
+            FileDialog dialog = new FileDialog(getShell(), SWT.OPEN);
+            dialog.setText("Выбрать файл настроек MCP");
+            dialog.setFilterNames(new String[] { "Файлы JSON (*.json)", "Все файлы (*)" });
+            dialog.setFilterExtensions(new String[] { "*.json", "*" });
+            dialog.setFilterIndex(0);
+            String selectedPath = dialog.open();
+            if (selectedPath != null) {
+                configPath.setText(selectedPath);
+            }
+        });
         servers = new Table(panel, SWT.BORDER | SWT.FULL_SELECTION | SWT.CHECK);
-        servers.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true, 2, 1));
+        servers.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true, 3, 1));
         servers.setHeaderVisible(true);
-        for (String title : List.of("ID", "Транспорт", "Уровень", "Файл", "Действует сейчас")) {
+        for (String title : List.of("Наименование", "Транспорт", "Уровень", "Файл", "Действует сейчас")) {
             new TableColumn(servers, SWT.NONE).setText(title);
         }
         buttons = new Composite(panel,SWT.NONE);
         buttons.setLayout(new org.eclipse.swt.layout.RowLayout());
-        buttons.setLayoutData(new GridData(SWT.FILL,SWT.CENTER,true,false,2,1));
+        buttons.setLayoutData(new GridData(SWT.FILL,SWT.CENTER,true,false,3,1));
         button("Добавить",() -> edit(null));
         button("Изменить",() -> { if (selected()!=null) edit(selected()); });
         button("Удалить",() -> {
@@ -84,7 +102,7 @@ public final class SettingsPage extends PreferencePage implements IWorkbenchPref
         button("Открыть файл",this::openFile);
         button("Перечитать",() -> {
             if ((!dirty.isEmpty() || options.hasChanges()) && !org.eclipse.jface.dialogs.MessageDialog.openQuestion(getShell(),
-                    "Перечитать файлы","Отбросить несохранённые изменения настроек?")) return;
+                    "Перечитать файлы","Перечитать файлы настроек? Несохранённые изменения будут сброшены.")) return;
             dirty.clear();
             options.load();
             reload();
@@ -105,7 +123,6 @@ public final class SettingsPage extends PreferencePage implements IWorkbenchPref
         });
         project.addListener(SWT.Selection, event -> reload());
         configPath.addModifyListener(event -> reload());
-        options=new WorkspaceOptions(tabs,workspace,this::setErrorMessage);
         var display=tabs.getDisplay();
         java.util.function.Consumer<Path> listener=path->display.asyncExec(()->{
             if (!tabs.isDisposed() && (visible.stream().anyMatch(src->src.path.equals(path)) || options.path().equals(path)))
@@ -130,7 +147,7 @@ public final class SettingsPage extends PreferencePage implements IWorkbenchPref
             Source target=visible.get(box.getSelectionIndex());
             if (!target.equals(row.source)) {
                 if (documents.get(target.path).rows().containsKey(row.id)) {
-                    setErrorMessage("Этот ID уже занят на выбранном уровне");
+                    setErrorMessage("На этом уровне уже есть сервер с таким наименованием");
                 } else {
                     documents.get(target.path).rows().put(row.id,documents.get(row.source.path).rows().remove(row.id));
                     dirty.add(target.path); dirty.add(row.source.path);
@@ -256,10 +273,7 @@ public final class SettingsPage extends PreferencePage implements IWorkbenchPref
         }
         for (Source s:visible) {
             var doc=documents.get(s.path);
-            if(doc==null || doc.rows().isEmpty()) {
-                new TableItem(servers,SWT.NONE).setText(new String[]{"","",s.level,s.path.toString()});
-                continue;
-            }
+            if (doc == null) continue;
             doc.rows().forEach((id,value)->{
                 TableItem item=new TableItem(servers,SWT.NONE);
                 item.setData(new Row(s,id));

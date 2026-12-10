@@ -72,6 +72,12 @@ public final class BridgePlugin implements BundleActivator {
                         Platform.getLog(context.getBundle()).log(new Status(IStatus.WARNING, RuntimeIdentity.BUNDLE_ID,
                             "Could not install the mcp-servers skill. Check access to the user Workmate directory."));
                     }
+                    try {
+                        ConfigurationFiles.prepareUserServers(Path.of(System.getProperty("user.home")));
+                    } catch (java.io.IOException | SecurityException ex) {
+                        Platform.getLog(context.getBundle()).log(new Status(IStatus.WARNING, RuntimeIdentity.BUNDLE_ID,
+                            "Could not create the user MCP server examples."));
+                    }
                     ConfigurationFiles.prepareSettings(workspace);
                     service = new LocalService(workspace, state, configPath(),
                         new EclipseOperationScheduler(), Path.of(System.getProperty("user.home")), BridgePlugin::projectRoots);

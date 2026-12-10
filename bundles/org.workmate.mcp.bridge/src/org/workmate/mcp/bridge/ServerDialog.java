@@ -1,6 +1,5 @@
 package org.workmate.mcp.bridge;
 
-import java.util.List;
 import java.util.Map;
 import org.eclipse.jface.dialogs.TitleAreaDialog;
 import org.eclipse.swt.SWT;
@@ -20,6 +19,7 @@ final class ServerDialog extends TitleAreaDialog {
     private Text name, address, headers, command, args, cwd, env;
     private Combo transport, target;
     private Button enabled;
+    private Composite httpFields, stdioFields;
 
     ServerDialog(Shell shell, String id, String level, JsonNode definition, Map<String,ServerDocument> levels) {
         super(shell);
@@ -29,12 +29,15 @@ final class ServerDialog extends TitleAreaDialog {
         this.levels = levels;
     }
 
-    private Text field(Composite parent, String label, String key, boolean structured) {
+    private Text field(Composite parent, String label, String key, boolean structured, String example, String hint) {
         new Label(parent,SWT.NONE).setText(label);
         Text text = new Text(parent,SWT.BORDER);
         var data = new GridData(SWT.FILL,SWT.CENTER,true,false);
         data.widthHint = 360;
         text.setLayoutData(data);
+        text.setData("label",label);
+        text.setMessage(example);
+        text.setToolTipText(hint + " Например: " + example);
         if (initial.has(key)) text.setText(structured ? initial.get(key).toString() : initial.get(key).stringValue());
         return text;
     }
@@ -42,6 +45,7 @@ final class ServerDialog extends TitleAreaDialog {
     private Combo combo(Composite parent, String label, String[] choices, String selected) {
         new Label(parent,SWT.NONE).setText(label);
         Combo box = new Combo(parent,SWT.READ_ONLY);
+        box.setLayoutData(new GridData(SWT.LEFT,SWT.CENTER,false,false,2,1));
         box.setItems(choices);
         box.select(Math.max(0,box.indexOf(selected)));
         return box;
@@ -50,58 +54,110 @@ final class ServerDialog extends TitleAreaDialog {
     @Override protected Control createDialogArea(Composite parent) {
         Composite panel = (Composite)super.createDialogArea(parent);
         Composite fields = new Composite(panel,SWT.NONE);
-        fields.setLayout(new GridLayout(2,false));
+        fields.setLayout(new GridLayout(3,false));
         fields.setLayoutData(new GridData(SWT.FILL,SWT.FILL,true,true));
-        setTitle("Параметры MCP-сервера");
-        name = field(fields,"ID","",false);
+        setTitle(initialId.isEmpty() ? "Добавить MCP-сервер" : "Изменить MCP-сервер");
+        setMessage("Укажите наименование, выберите уровень сохранения и заполните параметры подключения.");
+        name = field(fields,"Наименование","",false,"my-server","Уникальное имя сервера на выбранном уровне.");
         name.setText(initialId);
-        target = combo(fields,"Уровень",levels.keySet().toArray(String[]::new),initialLevel);
-        transport = combo(fields,"Транспорт",new String[]{"http","stdio"},initial.has("command") ? "stdio" : "http");
-        address = field(fields,"URL","url",false);
-        headers = field(fields,"Заголовки (объект JSON)","headers",true);
-        command = field(fields,"Команда","command",false);
-        args = field(fields,"Аргументы (массив JSON)","args",true);
-        cwd = field(fields,"Рабочий каталог","cwd",false);
-        env = field(fields,"Переменные среды (объект JSON)","env",true);
         enabled = new Button(fields,SWT.CHECK);
         enabled.setText("Включён");
+        enabled.setToolTipText("Разрешить Напарнику подключаться к этому серверу.");
         enabled.setSelection(!initial.has("enabled") || initial.get("enabled").booleanValue());
-        transport.addListener(SWT.Selection,e -> updateTransport());
+        target = combo(fields,"Уровень",levels.keySet().toArray(String[]::new),initialLevel);
+        target.setToolTipText("Выберите файл, в котором будет сохранён сервер.");
+        transport = combo(fields,"Транспорт",new String[]{"http","stdio"},initial.has("command") ? "stdio" : "http");
+        transport.setToolTipText("HTTP подключается по адресу, stdio запускает локальную команду.");
+        httpFields = transportFields(fields);
+        address = field(httpFields,"URL","url",false,"https://example.org/mcp","Адрес MCP-сервера по HTTP или HTTPS.");
+        headers = field(httpFields,"Заголовки","headers",true,"{\"X-Client\": \"workmate\"}",
+            "Необязательно. Введите имена и значения HTTP-заголовков в формате JSON.");
+        stdioFields = transportFields(fields);
+        command = field(stdioFields,"Команда","command",false,"python","Имя или путь к исполняемому файлу без аргументов.");
+        args = field(stdioFields,"Аргументы","args",true,"[\"-m\", \"my_mcp_server\"]",
+            "Необязательно. Перечислите аргументы команды в порядке передачи, каждый как отдельный элемент массива JSON.");
+        cwd = field(stdioFields,"Рабочий каталог","cwd",false,"${projectFolder}",
+            "Необязательно. Укажите каталог, из которого будет запущена команда.");
+        env = field(stdioFields,"Переменные среды","env",true,"{\"LOG_LEVEL\": \"info\"}",
+            "Необязательно. Введите имена переменных и их значения в формате JSON.");
+        transport.addListener(SWT.Selection,e -> {
+            updateTransport();
+            setErrorMessage(null);
+            getShell().pack();
+        });
         updateTransport();
         return panel;
     }
 
+    private Composite transportFields(Composite parent) {
+        Composite group = new Composite(parent,SWT.NONE);
+        GridLayout layout = new GridLayout(2,false);
+        layout.marginWidth = layout.marginHeight = 0;
+        group.setLayout(layout);
+        group.setLayoutData(new GridData(SWT.FILL,SWT.TOP,true,false,3,1));
+        return group;
+    }
+
     private void updateTransport() {
         boolean http = transport.getSelectionIndex()==0;
-        for (Text t : List.of(address,headers)) t.setEnabled(http);
-        for (Text t : List.of(command,args,cwd,env)) t.setEnabled(!http);
+        ((GridData)httpFields.getLayoutData()).exclude = !http;
+        ((GridData)stdioFields.getLayoutData()).exclude = http;
+        httpFields.setVisible(http);
+        stdioFields.setVisible(!http);
+        httpFields.getParent().layout(true,true);
+    }
+
+    private static final class FieldError extends IllegalArgumentException {
+        FieldError(String message) { super(message); }
+    }
+
+    private void structured(tools.jackson.databind.node.ObjectNode value, String key, Text input, boolean array) {
+        if (input.getText().isBlank()) return;
+        try {
+            JsonNode parsed = JSON.reader().with(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .readTree(input.getText());
+            if (parsed == null || !(array ? parsed.isArray() : parsed.isObject())) throw new IllegalArgumentException();
+            for (JsonNode child : parsed) if (!child.isString()) throw new IllegalArgumentException();
+            value.set(key,parsed);
+        } catch (RuntimeException ex) {
+            input.setFocus();
+            throw new FieldError("Проверьте поле «" + input.getData("label")
+                + "». Пример: " + input.getMessage());
+        }
     }
 
     @Override protected void okPressed() {
         try {
             id = name.getText();
             level = target.getText();
+            if (id.isBlank()) { name.setFocus(); setErrorMessage("Введите наименование сервера."); return; }
             if ((!id.equals(initialId) || !level.equals(initialLevel)) && levels.get(level).rows().containsKey(id)) {
-                setErrorMessage("Этот ID уже занят на выбранном уровне");
+                setErrorMessage("На этом уровне уже есть сервер с таким наименованием");
                 return;
             }
             var value = JSON.createObjectNode();
             value.put("type",transport.getText());
             value.put("enabled",enabled.getSelection());
             if (transport.getSelectionIndex()==0) {
+                if (address.getText().isBlank()) { address.setFocus(); setErrorMessage("Введите URL сервера."); return; }
                 value.put("url",address.getText());
-                if (!headers.getText().isBlank()) value.set("headers",JSON.readTree(headers.getText()));
+                structured(value,"headers",headers,false);
             } else {
+                if (command.getText().isBlank()) { command.setFocus(); setErrorMessage("Введите команду запуска сервера."); return; }
                 value.put("command",command.getText());
                 if (!cwd.getText().isEmpty()) value.put("cwd",cwd.getText());
-                if (!env.getText().isBlank()) value.set("env",JSON.readTree(env.getText()));
-                if (!args.getText().isBlank()) value.set("args",JSON.readTree(args.getText()));
+                structured(value,"env",env,false);
+                structured(value,"args",args,true);
             }
             var check = ServerDocument.empty();
             check.rows().put(id,value);
             check.serialize();
             definition = value;
             super.okPressed();
-        } catch (RuntimeException ex) { setErrorMessage("Проверьте ID и параметры транспорта"); }
+        } catch (FieldError ex) {
+            setErrorMessage(ex.getMessage());
+        } catch (RuntimeException ex) {
+            setErrorMessage("Проверьте наименование и параметры подключения.");
+        }
     }
 }

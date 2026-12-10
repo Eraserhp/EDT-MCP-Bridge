@@ -63,6 +63,21 @@ class ConfigurationFilesTest {
         assertThrows(java.io.IOException.class, () -> ConfigurationFiles.prepare(workspace, Path.of("missing")));
         assertThrows(ServerConfig.InvalidConfig.class, () -> ConfigurationFiles.prepare(workspace, old));
     }
+    @Test void userExamplesAreDisabledAndOnlyCreatedForAMissingFile() throws Exception {
+        Path home = workspace.resolve("home");
+        ConfigurationFiles.prepareUserServers(home);
+        Path path = ConfigurationResolver.serverList(home);
+        var rows = SettingsFile.load(path).servers().rows();
+        assertEquals(2, rows.size());
+        assertEquals("http", rows.get("example_http").get("type").stringValue());
+        assertEquals("stdio", rows.get("example_stdio").get("type").stringValue());
+        assertTrue(rows.values().stream().noneMatch(ServerConfig::enabled));
+        byte[] empty = ServerDocument.empty().serialize();
+        Files.write(path, empty);
+        ConfigurationFiles.prepareUserServers(home);
+        assertArrayEquals(empty, Files.readAllBytes(path));
+    }
+
     @Test void concurrentTemplatePublicationNeverOverwrites() throws Exception {
         Path target = workspace.resolve("mcp.json");
         var executor = Executors.newFixedThreadPool(8);

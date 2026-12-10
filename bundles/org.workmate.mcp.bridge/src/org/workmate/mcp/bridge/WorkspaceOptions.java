@@ -18,6 +18,7 @@ final class WorkspaceOptions {
     private SettingsFile file;
     private ObjectNode values;
     private boolean changed;
+    final Combo project;
     private ToolPermissions tools;
     private final Consumer<String> error;
 
@@ -25,9 +26,12 @@ final class WorkspaceOptions {
         this.error=error;
         path=workspace.resolve(".workmate/mcp-bridge.json");
         var tab=new TabItem(tabs,SWT.NONE);
-        tab.setText("Параметры моста");
+        tab.setText("Настройки моста");
         var panel=new Composite(tabs,SWT.NONE);
         panel.setLayout(new GridLayout(2,false)); tab.setControl(panel);
+        new Label(panel,SWT.NONE).setText("Проект EDT");
+        project = new Combo(panel,SWT.DROP_DOWN | SWT.READ_ONLY);
+        project.setToolTipText("Проект, настройки MCP которого будут показаны на вкладке серверов.");
         field(panel,"discovery_timeout_seconds","Тайм-аут обнаружения, с");
         field(panel,"tool_timeout_seconds","Тайм-аут инструмента, с");
         field(panel,"inline_limit_bytes","Порог включения в ответ, байт");

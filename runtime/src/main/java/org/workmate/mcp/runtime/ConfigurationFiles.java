@@ -22,6 +22,26 @@ public final class ConfigurationFiles {
         """;
     private ConfigurationFiles() { }
 
+    public static void prepareUserServers(Path home) throws IOException {
+        createAbsent(ConfigurationResolver.serverList(home), """
+            {
+              "mcpServers": {
+                "example_http": {
+                  "type": "http",
+                  "enabled": false,
+                  "url": "https://mcp.example.invalid/mcp"
+                },
+                "example_stdio": {
+                  "type": "stdio",
+                  "enabled": false,
+                  "command": "replace-with-mcp-server",
+                  "args": []
+                }
+              }
+            }
+            """);
+    }
+
     public static Path prepare(Path workspace, Path explicitPath) throws IOException {
         return prepare(workspace,explicitPath,Path.of(System.getProperty("user.home")));
     }
