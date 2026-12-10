@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "example_http": {
+      "type": "http",
+      "url": "https://mcp.example.invalid/mcp"
+    },
+    "example_stdio": {
+      "type": "stdio",
+      "command": "replace-with-mcp-server",
+      "args": [],
+      "cwd": "."
+    }
+  }
+}

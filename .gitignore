@@ -1,16 +1,27 @@
-# Compiled class file
-*.class
+**/target/
+bundles/org.workmate.mcp.bridge/lib/
+build.log
+dist/
 
-# Log file
+# Local development, workspace data and credentials
+/openspec/
+.workmate/
+.metadata/
+.vscode/
+.idea/
+.env
+.env.*
 *.log
+*.p12
+*.pfx
+*.key
+/mcp.json
+/mcp-bridge-repository-*.zip
 
-# BlueJ files
+# Java build artifacts and JVM diagnostics
+*.class
 *.ctxt
-
-# Mobile Tools for Java (J2ME)
 .mtj.tmp/
-
-# Package Files #
 *.jar
 *.war
 *.nar
@@ -18,7 +29,5 @@
 *.zip
 *.tar.gz
 *.rar
-
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*

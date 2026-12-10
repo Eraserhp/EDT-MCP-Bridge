@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature id="org.workmate.mcp.bridge.feature" label="Workmate MCP Bridge" version="1.0.0.qualifier" provider-name="Workmate">
+  <description>Local MCP tools bridge for the Element Executor in EDT.</description>
+  <plugin id="org.workmate.mcp.bridge" download-size="0" install-size="0" version="0.0.0" unpack="false"/>
+</feature>

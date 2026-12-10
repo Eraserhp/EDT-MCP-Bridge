@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<site><feature id="org.workmate.mcp.bridge.feature" version="0.0.0"><category name="workmate"/></feature><category-def name="workmate" label="Workmate"/></site>

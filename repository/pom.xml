@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>org.workmate</groupId><artifactId>mcp-bridge-parent</artifactId><version>1.0.0-SNAPSHOT</version></parent>
+  <artifactId>mcp-bridge-repository</artifactId><packaging>eclipse-repository</packaging>
+  <build><plugins>
+    <plugin><groupId>org.eclipse.tycho</groupId><artifactId>tycho-p2-repository-plugin</artifactId><version>${tycho.version}</version><configuration><includeAllDependencies>false</includeAllDependencies><compress>true</compress><xzCompress>false</xzCompress></configuration></plugin>
+    <plugin><groupId>org.codehaus.mojo</groupId><artifactId>exec-maven-plugin</artifactId><version>3.5.0</version><executions><execution><id>reproducible-p2</id><phase>verify</phase><goals><goal>exec</goal></goals><configuration>
+      <executable>${java.home}/bin/java</executable><arguments>
+        <argument>${project.basedir}/../tests/ReproducibleRepository.java</argument>
+        <argument>${project.build.directory}/repository</argument>
+        <argument>${project.build.directory}/${project.artifactId}-${project.version}.zip</argument>
+        <argument>${project.build.outputTimestamp}</argument>
+      </arguments>
+    </configuration></execution></executions></plugin>
+  </plugins></build>
+</project>

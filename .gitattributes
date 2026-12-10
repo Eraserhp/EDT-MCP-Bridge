@@ -1,0 +1,4 @@
+# These files are packaged into the released JARs. Preserve their original bytes.
+/runtime/pom.xml text eol=lf
+/feature/feature.xml text eol=lf
+/bundles/org.workmate.mcp.bridge/plugin.xml text eol=lf

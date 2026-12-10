@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin><extension point="org.eclipse.ui.startup"><startup class="org.workmate.mcp.bridge.EarlyStartup"/></extension>
+  <extension point="org.eclipse.ui.preferencePages">
+    <page id="org.workmate.mcp.bridge.settings" name="Серверы MCP Напарника"
+          class="org.workmate.mcp.bridge.SettingsPage"/>
+  </extension>
+</plugin>

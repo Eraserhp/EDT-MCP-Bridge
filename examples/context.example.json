@@ -1,0 +1,8 @@
+{
+  "action": "configuration.inspect",
+  "payload": {},
+  "context": {
+    "workspace": "C:\\EDT\\workspace",
+    "project_directory": "C:\\Projects\\example"
+  }
+}
