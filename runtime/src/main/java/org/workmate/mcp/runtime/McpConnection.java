@@ -69,7 +69,7 @@ public final class McpConnection implements AutoCloseable {
             .jsonSchemaValidator(new DefaultJsonSchemaValidator(JSON))
             .requestTimeout(Duration.ofDays(1))
             .capabilities(McpSchema.ClientCapabilities.builder().build())
-            .clientInfo(new McpSchema.Implementation("workmate-mcp-bridge", "1.0.0"))
+            .clientInfo(McpSchema.Implementation.builder("workmate-mcp-bridge", "1.0.0").build())
             .enableCallToolSchemaCaching(false).build();
     }
 

@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: maven
       - name: Build and test the p2 repository
         run: mvn -B -ntp '-Declipse.p2.mirrors=false' clean verify
