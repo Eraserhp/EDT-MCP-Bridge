@@ -7,7 +7,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-12-03T00:01:00Z</project.build.outputTimestamp>
     <maven.compiler.release>17</maven.compiler.release>
-    <bridge.qualifier>202612100002</bridge.qualifier>
+    <bridge.qualifier>202612100003</bridge.qualifier>
     <tycho.version>4.0.13</tycho.version>
     <mcp.version>2.0.1</mcp.version>
   </properties>
