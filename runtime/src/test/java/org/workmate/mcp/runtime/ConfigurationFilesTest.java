@@ -69,13 +69,26 @@ class ConfigurationFilesTest {
         Path path = ConfigurationResolver.serverList(home);
         var rows = SettingsFile.load(path).servers().rows();
         assertEquals(2, rows.size());
-        assertEquals("http", rows.get("example_http").get("type").stringValue());
-        assertEquals("stdio", rows.get("example_stdio").get("type").stringValue());
+        assertTrue(rows.get("example_http").has("url"));
+        assertTrue(rows.get("example_stdio").has("command"));
+        assertTrue(rows.values().stream().noneMatch(row -> row.has("type")));
         assertTrue(rows.values().stream().noneMatch(ServerConfig::enabled));
         byte[] empty = ServerDocument.empty().serialize();
         Files.write(path, empty);
         ConfigurationFiles.prepareUserServers(home);
         assertArrayEquals(empty, Files.readAllBytes(path));
+    }
+
+    @Test void serverTemplateCanBeCreatedAtChosenPathAndKeepsExistingBytes() throws Exception {
+        Path path = workspace.resolve("списки/_Новый список.json");
+        assertTrue(ConfigurationFiles.createServerTemplate(path));
+        var rows = SettingsFile.load(path).servers().rows();
+        assertEquals(java.util.Set.of("example_http", "example_stdio"), rows.keySet());
+        assertTrue(rows.values().stream().noneMatch(ServerConfig::enabled));
+        byte[] replacement = ServerDocument.empty().serialize();
+        Files.write(path, replacement);
+        assertFalse(ConfigurationFiles.createServerTemplate(path));
+        assertArrayEquals(replacement, Files.readAllBytes(path));
     }
 
     @Test void concurrentTemplatePublicationNeverOverwrites() throws Exception {

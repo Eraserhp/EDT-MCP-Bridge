@@ -11,22 +11,22 @@ import tools.jackson.databind.json.JsonMapper;
 
 final class ServerDialog extends TitleAreaDialog {
     private static final JsonMapper JSON = new JsonMapper();
-    private final String initialId, initialLevel;
+    private final String initialId, initialFile;
     private final JsonNode initial;
-    private final Map<String,ServerDocument> levels;
-    String id, level;
+    private final Map<String,ServerDocument> files;
+    String id, file;
     JsonNode definition;
-    private Text name, address, headers, command, args, cwd, env;
+    private Text name, description, address, headers, command, args, cwd, env;
     private Combo transport, target;
     private Button enabled;
     private Composite httpFields, stdioFields;
 
-    ServerDialog(Shell shell, String id, String level, JsonNode definition, Map<String,ServerDocument> levels) {
+    ServerDialog(Shell shell, String id, String file, JsonNode definition, Map<String,ServerDocument> files) {
         super(shell);
         this.initialId = id;
-        this.initialLevel = level;
+        this.initialFile = file;
         this.initial = definition;
-        this.levels = levels;
+        this.files = files;
     }
 
     private Text field(Composite parent, String label, String key, boolean structured, String example, String hint) {
@@ -57,17 +57,29 @@ final class ServerDialog extends TitleAreaDialog {
         fields.setLayout(new GridLayout(3,false));
         fields.setLayoutData(new GridData(SWT.FILL,SWT.FILL,true,true));
         setTitle(initialId.isEmpty() ? "Добавить MCP-сервер" : "Изменить MCP-сервер");
-        setMessage("Укажите наименование, выберите уровень сохранения и заполните параметры подключения.");
-        name = field(fields,"Наименование","",false,"my-server","Уникальное имя сервера на выбранном уровне.");
+        setMessage("Укажите наименование, выберите файл списка и заполните параметры подключения.");
+        name = field(fields,"Наименование","",false,"my-server","Уникальное имя сервера в выбранном файле.");
         name.setText(initialId);
         enabled = new Button(fields,SWT.CHECK);
         enabled.setText("Включён");
         enabled.setToolTipText("Разрешить Напарнику подключаться к этому серверу.");
         enabled.setSelection(!initial.has("enabled") || initial.get("enabled").booleanValue());
-        target = combo(fields,"Уровень",levels.keySet().toArray(String[]::new),initialLevel);
-        target.setToolTipText("Выберите файл, в котором будет сохранён сервер.");
-        transport = combo(fields,"Транспорт",new String[]{"http","stdio"},initial.has("command") ? "stdio" : "http");
-        transport.setToolTipText("HTTP подключается по адресу, stdio запускает локальную команду.");
+        new Label(fields, SWT.NONE).setText("Описание");
+        description = new Text(fields, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL);
+        var descriptionLayout = new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1);
+        descriptionLayout.widthHint = 360;
+        descriptionLayout.heightHint = description.getLineHeight() * 3;
+        description.setLayoutData(descriptionLayout);
+        description.setToolTipText("Необязательно. Укажите, для каких задач предназначен сервер.");
+        description.setText(initial.path("description").stringValue(""));
+        target = combo(fields,"Файл списка",files.keySet().toArray(String[]::new),initialFile);
+        var targetLayout = (GridData) target.getLayoutData();
+        targetLayout.widthHint = 360;
+        target.setToolTipText(target.getText());
+        target.addListener(SWT.Selection, event -> target.setToolTipText(target.getText()));
+        String http = "По URL (HTTP)";
+        String stdio = "Запуск команды (stdio)";
+        transport = combo(fields, "Подключение", new String[] {http, stdio}, initial.has("command") ? stdio : http);
         httpFields = transportFields(fields);
         address = field(httpFields,"URL","url",false,"https://example.org/mcp","Адрес MCP-сервера по HTTP или HTTPS.");
         headers = field(httpFields,"Заголовки","headers",true,"{\"X-Client\": \"workmate\"}",
@@ -129,15 +141,22 @@ final class ServerDialog extends TitleAreaDialog {
     @Override protected void okPressed() {
         try {
             id = name.getText();
-            level = target.getText();
+            file = target.getText();
             if (id.isBlank()) { name.setFocus(); setErrorMessage("Введите наименование сервера."); return; }
-            if ((!id.equals(initialId) || !level.equals(initialLevel)) && levels.get(level).rows().containsKey(id)) {
-                setErrorMessage("На этом уровне уже есть сервер с таким наименованием");
+            if ((!id.equals(initialId) || !file.equals(initialFile)) && files.get(file).rows().containsKey(id)) {
+                setErrorMessage("В этом файле уже есть сервер с таким наименованием");
                 return;
             }
             var value = JSON.createObjectNode();
-            value.put("type",transport.getText());
             value.put("enabled",enabled.getSelection());
+            String note = description.getText();
+            if (!note.isBlank()) {
+                String original = initial.path("description").stringValue("");
+                // SWT uses the platform line delimiter for multiline text.
+                String normalized = note.replace("\r\n", "\n").replace('\r', '\n');
+                String normalizedOriginal = original.replace("\r\n", "\n").replace('\r', '\n');
+                value.put("description", normalized.equals(normalizedOriginal) ? original : normalized);
+            }
             if (transport.getSelectionIndex()==0) {
                 if (address.getText().isBlank()) { address.setFocus(); setErrorMessage("Введите URL сервера."); return; }
                 value.put("url",address.getText());

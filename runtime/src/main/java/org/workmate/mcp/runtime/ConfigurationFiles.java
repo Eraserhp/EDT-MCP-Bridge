@@ -23,16 +23,19 @@ public final class ConfigurationFiles {
     private ConfigurationFiles() { }
 
     public static void prepareUserServers(Path home) throws IOException {
-        createAbsent(ConfigurationResolver.serverList(home), """
+        createServerTemplate(ConfigurationResolver.serverList(home));
+    }
+
+    /** Writes a new list with disabled HTTP and stdio examples. */
+    public static boolean createServerTemplate(Path path) throws IOException {
+        return createAbsent(path, """
             {
               "mcpServers": {
                 "example_http": {
-                  "type": "http",
                   "enabled": false,
-                  "url": "https://mcp.example.invalid/mcp"
+                  "url": "https://mcp.example.invalid:8443/mcp"
                 },
                 "example_stdio": {
-                  "type": "stdio",
                   "enabled": false,
                   "command": "replace-with-mcp-server",
                   "args": []

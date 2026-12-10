@@ -7,7 +7,7 @@ import java.util.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Low-to-high merge: user, EDT project, explicit file. No writes to user/project lists. */
+/** Resolves lists in ascending priority and replaces complete server definitions by ID. */
 public final class ConfigurationResolver {
     private final Path userHome;
     public ConfigurationResolver(Path userHome) { this.userHome = userHome; }
@@ -36,13 +36,6 @@ public final class ConfigurationResolver {
         return root.resolve(".workmate/mcp.json");
     }
 
-    private static void select(String scope, Path path, List<Input> inputs,
-            List<Map<String, Object>> paths) throws IOException {
-        boolean exists = present(path);
-        paths.add(Map.of("scope", scope, "path", path.toString(), "status", exists ? "selected" : "missing"));
-        if (exists) inputs.add(new Input(scope, path));
-    }
-
     public ResolvedConfiguration resolve(BridgeContext context, Path explicit, Map<String, String> environment) {
         var paths = new ArrayList<Map<String, Object>>();
         var inputs = new ArrayList<Input>();
@@ -50,23 +43,22 @@ public final class ConfigurationResolver {
         String scope = "workspace";
         try {
             ConfigurationFiles.prepareSettings(context.workspace());
-            scope = "user"; current = serverList(userHome);
-            select(scope, current, inputs, paths);
-            if (context.project() != null) {
-                scope = "project"; current = serverList(context.project());
-                select(scope, current, inputs, paths);
-            }
-            if (explicit != null) {
-                scope = "explicit"; current = context.workspace().resolve(explicit);
-                if (!present(current)) {
-                    paths.add(Map.of("scope", scope, "path", current.toString(), "status", "missing"));
+            var settings = BridgeSettings.read(current);
+            var lists = settings.serverLists() == null ? ServerLists.legacy(explicit == null ? "" : explicit.toString()) : settings.serverLists();
+            for (var source : lists.sources(context, userHome)) {
+                scope = source.scope();
+                current = source.path();
+                boolean exists = present(current);
+                paths.add(Map.of("scope", scope, "path", current.toString(), "status", exists ? "selected" : "missing"));
+                if (exists) {
+                    for (var it = inputs.iterator(); it.hasNext();) {
+                        if (Files.isSameFile(it.next().path(), current)) it.remove();
+                    }
+                    inputs.add(new Input(scope, current));
+                } else if (source.required()) {
                     diagnostics.report(scope,current,"missing");
                     throw new Invalid(paths);
                 }
-                for (var it = inputs.iterator(); it.hasNext();) {
-                    if (Files.isSameFile(it.next().path(), current)) it.remove();
-                }
-                select(scope, current, inputs, paths);
             }
             var definitions = new LinkedHashMap<String, Definition>();
             for (Input input : inputs) {
@@ -84,10 +76,10 @@ public final class ConfigurationResolver {
                 wrapper.set("mcpServers", json.createObjectNode().set(entry.getKey(), definition.value()));
                 servers.putAll(ServerConfig.parse(json.writeValueAsBytes(wrapper), current,
                     context.workspace(), context.project(), environment));
-                sources.put(entry.getKey(), new ResolvedConfiguration.Source(scope, current, definition.overridden()));
+                sources.put(entry.getKey(), new ResolvedConfiguration.Source(scope, current, definition.overridden(),
+                    definition.value().path("description").stringValue("")));
             }
             scope = "workspace"; current = context.workspace().resolve(".workmate/mcp-bridge.json");
-            var settings=BridgeSettings.read(current);
             diagnostics.report(scope,current,null);
             for (var entry:paths) diagnostics.report((String)entry.get("scope"),Path.of((String)entry.get("path")),null);
             return new ResolvedConfiguration(context, "layered",

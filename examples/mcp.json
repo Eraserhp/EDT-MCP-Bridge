@@ -1,11 +1,15 @@
 {
   "mcpServers": {
     "example_http": {
-      "type": "http",
-      "url": "https://mcp.example.invalid/mcp"
+      "description": "Пример сервера, доступного по HTTP.",
+      "url": "https://mcp.example.invalid:8443/mcp"
+    },
+    "example_local_http": {
+      "description": "Пример сервера, который слушает локальный HTTP-порт.",
+      "url": "http://127.0.0.1:3000/mcp"
     },
     "example_stdio": {
-      "type": "stdio",
+      "description": "Пример сервера, который запускается локальной командой.",
       "command": "replace-with-mcp-server",
       "args": [],
       "cwd": "."

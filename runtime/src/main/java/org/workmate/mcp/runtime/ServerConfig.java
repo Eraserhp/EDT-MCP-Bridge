@@ -20,8 +20,8 @@ public final class ServerConfig {
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final Pattern VARIABLE = Pattern.compile("\\$\\{([^}]+)}");
-    private static final Set<String> HTTP = Set.of("enabled", "type", "url", "headers");
-    private static final Set<String> STDIO = Set.of("enabled", "type", "command", "args", "cwd", "env");
+    private static final Set<String> HTTP = Set.of("enabled", "type", "description", "url", "headers");
+    private static final Set<String> STDIO = Set.of("enabled", "type", "description", "command", "args", "cwd", "env");
 
     public record Server(String id, String type, String command, List<String> args,
                          Path cwd, Map<String, String> env, URI url,
@@ -70,7 +70,9 @@ public final class ServerConfig {
             JsonNode value = entry.getValue();
             if (!enabled(value)) continue;
             var referencedSecrets = new java.util.HashSet<String>();
-            collectReferences(value, environment, referencedSecrets);
+            for (String key : value.propertyNames()) {
+                if (!key.equals("description")) collectReferences(value.get(key), environment, referencedSecrets);
+            }
             String type;
             if (value.has("type")) type = text(value.get("type"), field + ".type");
             else if (value.has("command") != value.has("url")) type = value.has("command") ? "stdio" : "http";
@@ -145,6 +147,7 @@ public final class ServerConfig {
             String field = dialect + "." + id;
             if (id.isBlank()) throw new InvalidConfig(field, "empty server identifier");
             JsonNode value = servers.get(id); object(value, field);
+            if (value.has("description")) text(value.get("description"), field + ".description");
             if (value.has("enabled") && !value.get("enabled").isBoolean())
                 throw new InvalidConfig(field + ".enabled", "expected boolean");
             String type = value.has("type") ? text(value.get("type"), field + ".type")

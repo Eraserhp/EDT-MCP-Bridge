@@ -112,11 +112,16 @@ public final class ServerRegistry implements AutoCloseable {
         var result = new ArrayList<Map<String, Object>>();
         snapshot.servers().forEach((id, server) -> {
             Slot slot = slots.get(key(snapshot, id));
-            result.add(Map.of("server_id", id, "transport", server.type(),
-                "state", slot != null && slot.connection != null ? "connected" : "disconnected",
-                "source_scope", snapshot.configuration().sources().get(id).scope(),
-                "source_path", snapshot.configuration().sources().get(id).path().toString(),
-                "overridden", snapshot.configuration().sources().get(id).overridden()));
+            var source = snapshot.configuration().sources().get(id);
+            var row = new LinkedHashMap<String,Object>();
+            row.put("server_id", id);
+            row.put("transport", server.type());
+            row.put("state", slot != null && slot.connection != null ? "connected" : "disconnected");
+            row.put("source_scope", source.scope());
+            row.put("source_path", source.path().toString());
+            row.put("overridden", source.overridden());
+            if (!source.description().isBlank()) row.put("description", source.description());
+            result.add(row);
         });
         return result;
     }

@@ -20,13 +20,14 @@ final class ToolPermissions {
     private final Tree tree;
     private final Label description;
     private final Combo presets;
-    private Map<String,Server> servers=Map.of();
+    private final Map<String,Server> servers = new LinkedHashMap<>();
+    private final Map<String,TreeItem> roots = new LinkedHashMap<>();
     private final Map<String,List<String>> rules=new LinkedHashMap<>();
     private final Map<String,Map<String,List<String>>> named=new LinkedHashMap<>();
 
     ToolPermissions(TabFolder tabs,WorkspaceOptions options) {
         this.options=options;
-        TabItem tab=new TabItem(tabs,SWT.NONE);
+        var tab=new TabItem(tabs,SWT.NONE);
         tab.setText("Разрешённые инструменты");
         var panel=new Composite(tabs,SWT.NONE);
         tab.setControl(panel); panel.setLayout(new GridLayout(2,false));
@@ -66,15 +67,39 @@ final class ToolPermissions {
     }
 
     void update(Map<String,Server> current) {
-        if(servers.equals(current))return;
-        servers=new LinkedHashMap<>(current);
-        tree.removeAll();description.setText("");
-        for(String id:servers.keySet()) {
-            var root=new TreeItem(tree,SWT.NONE);
-            root.setText(id);
-            new TreeItem(root,SWT.NONE);
+        if (servers.equals(current)) return;
+        tree.setRedraw(false);
+        try {
+            for (String id : List.copyOf(servers.keySet())) {
+                if (!current.containsKey(id)) update(id, null);
+            }
+            current.forEach(this::update);
+        } finally {
+            tree.setRedraw(true);
         }
-        checks();
+    }
+
+    void update(String id, Server server) {
+        if (Objects.equals(servers.get(id), server)) return;
+        TreeItem previous = roots.remove(id);
+        int index = tree.getItemCount();
+        if (previous != null) {
+            index = tree.indexOf(previous);
+            for (TreeItem item : tree.getSelection()) {
+                if (item == previous || item.getParentItem() == previous) description.setText("");
+            }
+            previous.dispose();
+        }
+        if (server == null) {
+            servers.remove(id);
+            return;
+        }
+        servers.put(id, server);
+        var root = new TreeItem(tree, SWT.NONE, index);
+        roots.put(id, root);
+        root.setText(id);
+        new TreeItem(root, SWT.NONE);
+        checks(root);
     }
 
     private void expand(TreeItem root) {
@@ -95,7 +120,7 @@ final class ToolPermissions {
                         var item=new TreeItem(root,SWT.NONE);
                         item.setText(name);item.setData(tool.path("description").stringValue(""));
                     });
-                    checks(); root.setExpanded(true);
+                    checks(root); root.setExpanded(true);
                 });
             } catch(RuntimeException ex) {
                 display.asyncExec(()->{if(!root.isDisposed()){root.setData(null);options.report("Ошибка загрузки инструментов "+id);}});
@@ -104,13 +129,14 @@ final class ToolPermissions {
         job.setSystem(true);job.schedule();
     }
 
-    private void checks() {
-        for(var root:tree.getItems()) {
-            var allowed=rules.get(root.getText());
-            root.setChecked(allowed==null || !allowed.isEmpty());
-            root.setGrayed(allowed!=null && !allowed.isEmpty());
-            for(var item:root.getItems()) if(item.getData()!=null)
-                item.setChecked(allowed==null || allowed.contains(item.getText()));
+    private void checks() { roots.values().forEach(this::checks); }
+
+    private void checks(TreeItem root) {
+        var allowed = rules.get(root.getText());
+        root.setChecked(allowed == null || !allowed.isEmpty());
+        root.setGrayed(allowed != null && !allowed.isEmpty());
+        for (var item : root.getItems()) {
+            if (item.getData() != null) item.setChecked(allowed == null || allowed.contains(item.getText()));
         }
     }
 
@@ -130,6 +156,7 @@ final class ToolPermissions {
             if(item.getChecked())allowed.add(item.getText());else allowed.remove(item.getText());
             rules.put(id,List.copyOf(allowed));
         }
-        checks();options.changed();
+        checks(root == null ? item : root);
+        options.changed();
     }
 }

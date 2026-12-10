@@ -13,7 +13,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 public record BridgeSettings(int discoverySeconds, int toolSeconds, int inlineBytes, int resultBytes,
                              long retentionSeconds, Map<String, List<String>> allowedTools,
-                             Map<String, Map<String,List<String>>> toolPresets) {
+                             Map<String, Map<String,List<String>>> toolPresets, ServerLists serverLists) {
+    public BridgeSettings(int discovery, int tool, int inline, int result, long retention,
+                          Map<String,List<String>> allowed, Map<String,Map<String,List<String>>> presets) {
+        this(discovery,tool,inline,result,retention,allowed,presets,null);
+    }
+
     public BridgeSettings(int discovery, int tool, int inline, int result, long retention,
                           Map<String,List<String>> allowed) {
         this(discovery,tool,inline,result,retention,allowed,Map.of());
@@ -28,7 +33,7 @@ public record BridgeSettings(int discoverySeconds, int toolSeconds, int inlineBy
         try { value = JSON.readTree(bytes); }
         catch (RuntimeException ex) { throw new ServerConfig.InvalidConfig("$", "invalid bridge settings JSON"); }
         if (value == null || !value.isObject()) throw new ServerConfig.InvalidConfig("$", "expected settings object");
-        var fields = Set.of("discovery_timeout_seconds", "tool_timeout_seconds", "inline_limit_bytes", "result_limit_bytes", "retention_seconds", "allowed_tools", "tool_presets");
+        var fields = Set.of("discovery_timeout_seconds", "tool_timeout_seconds", "inline_limit_bytes", "result_limit_bytes", "retention_seconds", "allowed_tools", "tool_presets", "server_lists");
         for (String field : value.propertyNames()) if (!fields.contains(field)) throw new ServerConfig.InvalidConfig(field, "unsupported setting");
         int discovery = (int) number(value, "discovery_timeout_seconds", 5, 1, 10);
         int tool = (int) number(value, "tool_timeout_seconds", 300, 1, 86400);
@@ -45,8 +50,16 @@ public record BridgeSettings(int discoverySeconds, int toolSeconds, int inlineBy
                 presets.put(name,rules(named.get(name)));
             }
         }
+        ServerLists lists = null;
+        if (value.has("server_lists")) {
+            try {
+                lists = ServerLists.read(value.get("server_lists"), JSON);
+            } catch (RuntimeException ex) {
+                throw new ServerConfig.InvalidConfig("server_lists", "invalid server lists");
+            }
+        }
         return new BridgeSettings(discovery,tool,inline,maximum,retention,
-            rules(value.get("allowed_tools")),java.util.Collections.unmodifiableMap(presets));
+            rules(value.get("allowed_tools")),java.util.Collections.unmodifiableMap(presets),lists);
     }
 
     private static Map<String,List<String>> rules(JsonNode map) {

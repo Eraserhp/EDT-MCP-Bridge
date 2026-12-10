@@ -31,7 +31,7 @@ final class WorkspaceOptions {
         panel.setLayout(new GridLayout(2,false)); tab.setControl(panel);
         new Label(panel,SWT.NONE).setText("Проект EDT");
         project = new Combo(panel,SWT.DROP_DOWN | SWT.READ_ONLY);
-        project.setToolTipText("Проект, настройки MCP которого будут показаны на вкладке серверов.");
+        project.setToolTipText("Проект для подстановки переменной ${projectFolder} при загрузке дерева разрешённых инструментов.");
         field(panel,"discovery_timeout_seconds","Тайм-аут обнаружения, с");
         field(panel,"tool_timeout_seconds","Тайм-аут инструмента, с");
         field(panel,"inline_limit_bytes","Порог включения в ответ, байт");
@@ -44,7 +44,9 @@ final class WorkspaceOptions {
     private void field(Composite parent,String key,String label) {
         new Label(parent,SWT.NONE).setText(label);
         Text field=new Text(parent,SWT.BORDER);
-        field.setLayoutData(new GridData(SWT.FILL,SWT.CENTER,true,false));
+        var layout = new GridData(SWT.LEFT,SWT.CENTER,false,false);
+        layout.widthHint = 100;
+        field.setLayoutData(layout);
         numbers.put(key,field);
         field.addModifyListener(e->changed=true);
     }
@@ -52,6 +54,10 @@ final class WorkspaceOptions {
     boolean hasChanges() { return changed; }
 
     void changed() { changed=true; }
+
+    ServerLists serverLists() { return values == null ? null : settings().serverLists(); }
+
+    void updateTools(String id, ToolPermissions.Server server) { tools.update(id, server); }
 
     void updateTools(Map<String,ToolPermissions.Server> servers) { tools.update(servers); }
 
@@ -82,10 +88,12 @@ final class WorkspaceOptions {
         }
     }
 
-    void validateChanges() throws java.io.IOException {
+    void validateChanges(ServerLists lists, boolean listsChanged) throws java.io.IOException {
         if (values==null) throw new java.io.IOException("Invalid settings");
-        if (!changed) return;
+        if (!changed && !listsChanged) return;
         ObjectNode candidate=values.deepCopy();
+        if (listsChanged) candidate.set("server_lists", JSON.valueToTree(lists.files()));
+        changed = true;
         for(var entry:numbers.entrySet()) {
             try { candidate.put(entry.getKey(),Long.parseLong(entry.getValue().getText())); }
             catch(NumberFormatException ex) { throw new ServerConfig.InvalidConfig(entry.getKey(),"expected integer"); }

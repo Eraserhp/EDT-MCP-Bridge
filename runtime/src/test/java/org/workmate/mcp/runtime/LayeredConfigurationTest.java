@@ -28,6 +28,78 @@ class LayeredConfigurationTest {
         assertEquals("project.invalid",config.servers().get("x").url().getHost());
         assertEquals("project",config.sources().get("x").scope());
     }
+    @Test void flatListsUseOnlyConfiguredFilesAndPrioritiesAcrossProjects() throws Exception {
+        Path home = dir("home"), workspace = dir("workspace"), project = dir("project");
+        var settings = workspace.resolve(".workmate/mcp-bridge.json");
+        var legacy = Path.of("legacy.json");
+        String extra = "списки/_Первый файл.json";
+        servers(workspace.resolve(legacy), Map.of("legacy", http("https://legacy.invalid")));
+        servers(home.resolve(".workmate/mcp.json"), Map.of("home", http("https://home.invalid")));
+        servers(project.resolve(".workmate/mcp.json"), Map.of("project", http("https://project.invalid")));
+        servers(workspace.resolve(extra), Map.of("x", http("https://first.invalid"), "extra", http("https://first.invalid")));
+        servers(workspace.resolve("second.json"), Map.of("x", Map.of("url", "https://second.invalid", "enabled", false)));
+
+        var resolver = new ConfigurationResolver(home);
+        var context = new BridgeContext(workspace, project);
+        assertTrue(resolver.resolve(context, legacy, Map.of()).servers().containsKey("legacy"));
+        var entries = List.of(new ServerLists.Entry(extra, ServerLists.Priority.HIGH),
+            new ServerLists.Entry("second.json", ServerLists.Priority.HIGH));
+        Files.write(settings, json.writeValueAsBytes(Map.of("server_lists", entries)));
+
+        var config = resolver.resolve(context, legacy, Map.of());
+        assertEquals(Set.of("extra"), config.servers().keySet());
+        assertEquals(workspace.resolve("second.json"), config.sources().get("x").path());
+        assertEquals("file", config.sources().get("x").scope());
+        assertEquals(entries, config.settings().serverLists().files());
+        assertEquals(config.sources(), resolver.resolve(new BridgeContext(workspace, null), legacy, Map.of()).sources());
+
+        Files.write(settings, json.writeValueAsBytes(Map.of("server_lists", List.of())));
+        assertTrue(resolver.resolve(context, legacy, Map.of()).servers().isEmpty());
+    }
+
+    @Test void legacyListMigrationKeepsPathsAndPriorities() throws Exception {
+        Path home = dir("home"), workspace = dir("workspace"), a = dir("A"), b = dir("B");
+        servers(a.resolve("selected.json"), Map.of("a", http("https://a.invalid")));
+        servers(b.resolve(".workmate/mcp.json"), Map.of("b", http("https://b.invalid")));
+        servers(workspace.resolve("one.json"), Map.of("one", http("https://one.invalid")));
+        var value = Map.of("user", new ServerLists.Entry("", ServerLists.Priority.LOW),
+            "projects", Map.of(a.toString(), new ServerLists.Entry("selected.json", ServerLists.Priority.HIGH)),
+            "other", List.of(new ServerLists.Entry("one.json", ServerLists.Priority.LOW)));
+        ConfigurationFiles.prepareSettings(workspace);
+        Files.write(workspace.resolve(".workmate/mcp-bridge.json"), json.writeValueAsBytes(Map.of("server_lists", value)));
+        var config = new ConfigurationResolver(home).resolve(new BridgeContext(workspace, a), null, Map.of());
+        assertEquals(Set.of("a", "one"), config.servers().keySet());
+        var lists = config.settings().serverLists();
+        assertTrue(lists.needsMigration());
+        var migrated = lists.forWorkspace(home, List.of(b, a));
+        assertEquals(List.of(
+            new ServerLists.Entry(a.resolve("selected.json").toString(), ServerLists.Priority.HIGH),
+            new ServerLists.Entry(b.resolve(".workmate/mcp.json").toString(), ServerLists.Priority.MEDIUM),
+            new ServerLists.Entry("one.json", ServerLists.Priority.LOW)), migrated.files());
+        assertFalse(migrated.needsMigration());
+    }
+
+    @Test void serverListingReturnsConfiguredDescriptionWithoutOpeningConnection() throws Exception {
+        Path home = dir("home"), workspace = dir("workspace");
+        Path list = workspace.resolve("described.json");
+        String description = "Справочник\nВторая строка";
+        servers(list, Map.of(
+            "described", Map.of("url", "https://example.invalid", "description", description),
+            "legacy", http("https://example.invalid")));
+        try (var registry = new ServerRegistry(workspace, list, home, List::of)) {
+            var rows = registry.servers();
+            var described = rows.stream().filter(row -> row.get("server_id").equals("described")).findFirst().orElseThrow();
+            var legacy = rows.stream().filter(row -> row.get("server_id").equals("legacy")).findFirst().orElseThrow();
+            assertEquals(description, described.get("description"));
+            assertEquals("disconnected", described.get("state"));
+            assertFalse(legacy.containsKey("description"));
+        }
+        byte[] invalid = json.writeValueAsBytes(Map.of("servers", Map.of(
+            "disabled", Map.of("command", "server", "enabled", false, "description", 42))));
+        var error = assertThrows(ServerConfig.InvalidConfig.class, () -> ServerDocument.read(invalid));
+        assertEquals("servers.disabled.description", error.field);
+    }
+
     @Test void structuralErrorInShadowedRecordAndAccessErrorsRemainVisible() throws Exception {
         Path home=dir("home"), workspace=dir("workspace"), project=dir("project");
         servers(home.resolve(".workmate/mcp.json"), Map.of("x",Map.of("command","ok","args","bad")));
