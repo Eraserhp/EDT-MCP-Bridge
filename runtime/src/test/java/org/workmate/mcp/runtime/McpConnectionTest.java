@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,7 +73,11 @@ class McpConnectionTest {
             String literal = "D:\\Пример\\MCP\\_Каталог\\с пробелами";
             Path cwd = Files.createDirectories(workspace.resolve("каталог с пробелами"));
             String command = Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
-            var args = List.of("-cp", System.getProperty("java.class.path"), StdioFixtureMain.class.getName(), version, literal);
+            // The Windows Java launcher decodes argv using the native code page.
+            Charset nativeCharset = Charset.forName(System.getProperty("native.encoding"));
+            String processArgument = nativeCharset.newEncoder().canEncode(literal)
+                ? literal : "MCP\\_directory\\with spaces";
+            var args = List.of("-cp", System.getProperty("java.class.path"), StdioFixtureMain.class.getName(), version, processArgument);
             var server = new ServerConfig.Server("fixture", "stdio", command, args, cwd,
                 Map.of("TEST_SECRET", "fixture-secret-123"), null, Map.of());
             long pid;
@@ -88,7 +93,8 @@ class McpConnectionTest {
                 var second = connection.call("echo", Map.of("path", literal), Duration.ofSeconds(5));
                 pid = first.path("vendor_extension").path("pid").longValue();
                 assertEquals(pid, second.path("vendor_extension").path("pid").longValue());
-                assertEquals(literal, first.path("vendor_extension").path("argv").get(0).stringValue());
+                assertEquals(processArgument, first.path("vendor_extension").path("argv").get(0).stringValue());
+                assertEquals(literal, first.path("structuredContent").path("path").stringValue());
                 assertEquals(cwd.toString(), first.path("vendor_extension").path("cwd").stringValue());
                 assertTrue(ProcessHandle.of(pid).orElseThrow().isAlive());
                 assertTrue(connection.diagnostics().stream().anyMatch(s -> s.contains("[REDACTED]")));

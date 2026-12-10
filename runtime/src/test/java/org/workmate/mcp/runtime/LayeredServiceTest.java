@@ -48,11 +48,12 @@ class LayeredServiceTest {
             var health=rpc(state,"health",Map.of(),null);
             assertTrue(health.path("data").path("ready").booleanValue());
             assertFalse(health.path("data").path("configuration_ready").booleanValue());
-            var diagnostic=rpc(state,"configuration.inspect",Map.of(),Map.of("workspace",workspace.toString(),"project_directory",project.toString()));
-            assertTrue(diagnostic.path("data").path("paths").isArray());
+            String workspaceId=json.readTree(Files.readAllBytes(state.resolve("connection.json"))).path("workspace").stringValue();
+            var diagnostic=rpc(state,"configuration.inspect",Map.of(),Map.of("workspace",workspaceId,"project_directory",project.toString()));
+            assertTrue(diagnostic.path("data").path("paths").isArray(),diagnostic::toString);
             assertFalse(diagnostic.toString().contains("SECRET_PRIVATE"));
             assertEquals("project_context_unavailable",rpc(state,"servers.list",Map.of(),
-                Map.of("workspace",workspace.toString(),"project_directory",root.resolve("unknown").toString()))
+                Map.of("workspace",workspaceId,"project_directory",root.resolve("unknown").toString()))
                 .path("error").path("code").stringValue());
             Files.writeString(Files.createDirectories(home.resolve(".workmate")).resolve("mcp.json"),"{\"mcpServers\":{}}");
             Files.writeString(workspace.resolve(".workmate/mcp-bridge.json"),"{bad");
@@ -71,7 +72,7 @@ class LayeredServiceTest {
                 for(Path file:files.toList()) {
                     var value=json.readTree(Files.readAllBytes(file));
                     assertFalse(value.has("token"));assertFalse(value.has("endpoint"));
-                    if(value.path("workspace").stringValue().equals(a.toString()))
+                    if(value.path("workspace").stringValue().equals(a.toRealPath().toString()))
                         assertEquals(project.toString(),value.path("projects").get(0).stringValue());
                 }
             }
